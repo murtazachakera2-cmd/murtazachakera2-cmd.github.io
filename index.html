@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Digit Recognizer</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; text-align: center; }
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(28, 20px);
+            grid-template-rows: repeat(28, 20px);
+            border: 2px solid #000000;
+            width: fit-content;
+            margin: 0 auto;
+            user-select: none;
+        }
+        .cell { width: 20px; height: 20px; background: #333; border: 1px solid #eee; box-sizing: border-box; }
+        .cell.on { background: #ffffff; }
+    </style>
+</head>
+<body>
+    <h2>Draw a digit</h2>
+    <div id="grid"></div>
+    <br><br>
+    <button id="predict">Predict</button>
+    <button id="clear">Clear</button>
+    <div id="result">Get Result</div>
+
+<script>
+    const grid = document.getElementById("grid");
+    const cells = [];
+    let drawing = false;
+    let W = null;
+
+    for (let i = 0; i < 784; i++) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.addEventListener("mousedown", () => { drawing = true; cell.classList.add("on"); });
+        cell.addEventListener("mouseenter", () => { if (drawing) cell.classList.add("on"); });
+        grid.appendChild(cell);
+        cells.push(cell);
+    }
+    document.addEventListener("mouseup", () => { drawing = false; });
+
+    fetch("weights.json")
+        .then(r => r.json())
+        .then(data => { W = data; });
+
+    function relu(z) { return z.map(v => Math.max(0, v)); }
+
+    function softmax(z) {
+        const m = Math.max(...z);
+        const e = z.map(v => Math.exp(v - m));
+        const s = e.reduce((a, b) => a + b, 0);
+        return e.map(v => v / s);
+    }
+
+    // Same math as forward_prop in Python
+    function predict(pixels) {
+        const { w1, b1, w2, b2 } = W;
+        const z1 = w1.map((row, i) => row.reduce((s, w, j) => s + w * pixels[j], 0) + b1[i][0]);
+        const a1 = relu(z1);
+        const z2 = w2.map((row, k) => row.reduce((s, w, i) => s + w * a1[i], 0) + b2[k][0]);
+        const probs = softmax(z2);
+        return probs.indexOf(Math.max(...probs));
+    }
+
+    document.getElementById("clear").addEventListener("click", () => {
+        cells.forEach(c => c.classList.remove("on"));
+        document.getElementById("result").textContent = "";
+    });
+
+    document.getElementById("predict").addEventListener("click", () => {
+        if (!W) {
+            document.getElementById("result").textContent = "Weights not loaded yet.";
+            return;
+        }
+        const pixels = cells.map(c => c.classList.contains("on") ? 1 : 0);
+        const digit = predict(pixels);
+        document.getElementById("result").textContent = "Prediction: " + digit;
+    });
+</script>
+</body>
+</html>
